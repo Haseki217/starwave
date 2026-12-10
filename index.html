@@ -3420,6 +3420,23 @@ body:is([data-theme="deep"],[data-theme="vampire"]) .offline-story-overlay{
 
 .mobile-nav{display:none;}
 
+@media(min-width:721px){
+  .ledger-wrap{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    align-items:start;
+  }
+
+  .ledger-wrap > .ledger-summary,
+  .ledger-wrap > #ledgerEconomyNotice{grid-column:1 / -1;}
+
+  .ledger-wrap > .ledger-section{
+    min-width:0;
+    overflow-wrap:anywhere;
+  }
+
+  .ledger-section .section-head{flex-wrap:wrap;}
+}
+
 @media(max-width:1100px){
   .shop-grid{grid-template-columns:repeat(4,minmax(0,1fr));}
   .scene-picker{grid-template-columns:repeat(3,minmax(0,1fr));}
