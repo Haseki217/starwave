@@ -2646,10 +2646,16 @@ body:is([data-theme="deep"],[data-theme="vampire"]) .offline-story-overlay{
 }
 
 .memory-card-head{
-  display:flex;
-  align-items:flex-start;
-  justify-content:space-between;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:start;
   gap:10px;
+}
+
+.memory-card-head > :first-child{
+  min-width:0;
+  white-space:normal;
+  overflow-wrap:anywhere;
 }
 
 .memory-card strong{
@@ -2671,8 +2677,15 @@ body:is([data-theme="deep"],[data-theme="vampire"]) .offline-story-overlay{
 }
 
 .memory-actions button{
-  min-height:25px;
+  flex:0 0 40px;
+  width:40px;
+  height:26px;
+  min-height:26px;
   padding:0 7px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  white-space:nowrap;
   font-size:9px;
 }
 
