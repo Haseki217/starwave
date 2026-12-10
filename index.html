@@ -2038,6 +2038,8 @@ body:is([data-theme="deep"],[data-theme="vampire"]) :is(#deleteLorebook,#loreEnt
 }
 
 .offline-story-overlay{
+  --live-player-text:var(--offline-player-text,color-mix(in srgb,var(--offline-text) 70%,var(--blue)));
+  --live-ai-text:var(--offline-ai-text,var(--offline-text));
   position:relative;
   z-index:4;
   min-height:0;
@@ -2045,18 +2047,16 @@ body:is([data-theme="deep"],[data-theme="vampire"]) :is(#deleteLorebook,#loreEnt
   padding:12px 14px;
   border:1px solid rgba(88,151,177,.15);
   border-radius:12px;
-  background:#263341;
-  color:var(--live-ai-text,#ffffff);
+  background:var(--offline-panel-strong);
+  color:var(--live-ai-text,var(--offline-text));
   font-size:12px;
   line-height:1.72;
   overflow-wrap:anywhere;
 }
 
-body:is([data-theme="deep"],[data-theme="vampire"]) .offline-story-overlay{
-  background:var(--offline-panel-strong);
-}
-
 .offline-story-overlay > div + div{margin-top:7px;}
+
+.offline-story-overlay .live-story-input{opacity:1;}
 
 .offline-story-overlay .content-manage-actions{
   position:static;
@@ -8684,6 +8684,12 @@ function applyLiveTextColors(){
   $("liveAiTextColor").value = ai;
   document.documentElement.style.setProperty("--live-player-text",player);
   document.documentElement.style.setProperty("--live-ai-text",ai);
+  const style = document.documentElement.style;
+  for(const [kind,value,defaultValue] of [["player",player,"#9be1ff"],["ai",ai,"#ffffff"]]){
+    const property = "--offline-" + kind + "-text";
+    if(value.toLowerCase() === defaultValue) style.removeProperty(property);
+    else style.setProperty(property,value);
+  }
 }
 
 ["player","ai"].forEach(kind => {
