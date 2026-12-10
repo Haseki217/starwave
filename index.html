@@ -3433,7 +3433,8 @@ body:is([data-theme="deep"],[data-theme="vampire"]) .offline-story-overlay{
   height:0;
 }
 
-.ledger-pagination{
+.ledger-pagination,
+.list-pagination{
   display:flex;
   flex-wrap:wrap;
   align-items:center;
@@ -3444,6 +3445,33 @@ body:is([data-theme="deep"],[data-theme="vampire"]) .offline-story-overlay{
 }
 
 @media(min-width:721px){
+  .forum,
+  .lore-layout,
+  .page[data-view="memory"]{
+    max-width:1160px;
+    margin-inline:auto;
+  }
+
+  #forumList,
+  #forumReplies,
+  #loreEntryList,
+  #memoryList,
+  #channelMemoryList{
+    max-height:640px;
+    max-height:min(640px,65dvh);
+    overflow:auto;
+    overflow-wrap:anywhere;
+  }
+
+  .forum-op-body{
+    max-height:360px;
+    overflow:auto;
+    overflow-wrap:anywhere;
+  }
+
+  .lore-sidebar,
+  .lore-main{min-width:0;}
+
   .wl-layout{
     max-width:960px;
     margin-inline:auto;
@@ -22287,6 +22315,53 @@ $$("[data-channel-tab]").forEach(button => {
   };
 });
 
+const listPageState = new Map();
+const listItemsPerPage = 10;
+
+function paginateList(listId,items,key,rerender){
+  const list = $(listId);
+  const pages = Math.max(1,Math.ceil(items.length / listItemsPerPage));
+  const page = Math.min(Math.max(0,listPageState.get(key) || 0),pages - 1);
+  listPageState.set(key,page);
+  let nav = $(listId + "Pagination");
+  if(!nav){
+    nav = document.createElement("nav");
+    nav.id = listId + "Pagination";
+    nav.className = "list-pagination";
+    nav.setAttribute("aria-label","列表分頁");
+    list.after(nav);
+  }
+  nav.hidden = items.length <= listItemsPerPage;
+  const previous = document.createElement("button");
+  previous.type = "button";
+  previous.className = "secondary";
+  previous.textContent = "上一頁";
+  previous.disabled = page === 0;
+  const next = document.createElement("button");
+  next.type = "button";
+  next.className = "secondary";
+  next.textContent = "下一頁";
+  next.disabled = page >= pages - 1;
+  const label = document.createElement("span");
+  label.setAttribute("aria-live","polite");
+  label.textContent = `第 ${page + 1} / ${pages} 頁`;
+  const turnPage = step => {
+    listPageState.set(key,Math.min(Math.max(0,page + step),pages - 1));
+    rerender();
+    list.scrollTop = 0;
+  };
+  previous.onclick = () => turnPage(-1);
+  next.onclick = () => turnPage(1);
+  nav.replaceChildren(previous,label,next);
+  const start = page * listItemsPerPage;
+  return {items:items.slice(start,start + listItemsPerPage),start};
+}
+
+function showForumReplyPage(post,replyId){
+  const index = flattenReplies(post).findIndex(reply => reply.id === replyId);
+  if(index >= 0) listPageState.set("forumReplies:" + post.id,Math.floor(index / listItemsPerPage));
+}
+
 let forumCategory = "all";
 let currentForumId = null;
 let forumReplyParentId = null;
@@ -22301,6 +22376,8 @@ function renderForum(){
         post.category === forumCategory
     );
 
+  const postPage = paginateList("forumList",posts,"forum:" + forumCategory,renderForum);
+
   if(!posts.length){
     $("forumList").innerHTML = `
       <div class="empty-state">
@@ -22310,7 +22387,7 @@ function renderForum(){
     return;
   }
 
-  posts.forEach(post => {
+  postPage.items.forEach(post => {
     const row = document.createElement("button");
     row.className = "forum-topic";
 
@@ -22440,7 +22517,8 @@ function renderForumThread(){
   ));
   $("forumReplies").innerHTML = "";
 
-  flattenReplies(post).forEach(
+  const replyPage = paginateList("forumReplies",flattenReplies(post),"forumReplies:" + post.id,renderForumThread);
+  replyPage.items.forEach(
     (reply,index) => {
       const parent =
         post.replies.find(
@@ -22453,7 +22531,7 @@ function renderForumThread(){
       const floor = document.createElement("span");
 
       floor.className = "forum-floor";
-      floor.textContent = `#${index + 2}`;
+      floor.textContent = `#${replyPage.start + index + 2}`;
 
       row.append(floor);
 
@@ -22729,6 +22807,7 @@ $("sendForumReply").onclick = () => {
 
   forumReplyParentId = null;
 
+  showForumReplyPage(post,playerReplyId);
   renderForumThread();
   renderForum();
   countRpTurn(`論壇回覆「${post.title.slice(0,120)}」：${text}`);
@@ -25284,6 +25363,7 @@ function memoryCard(memory){
 
 function renderMemories(){
   $("memoryList").innerHTML = "";
+  const memoryPage = paginateList("memoryList",state.memories,"memories",renderMemories);
 
   if(!state.memories.length){
     $("memoryList").innerHTML =
@@ -25291,7 +25371,7 @@ function renderMemories(){
     return;
   }
 
-  state.memories.forEach(memory => {
+  memoryPage.items.forEach(memory => {
     $("memoryList").append(memoryCard(memory));
   });
 }
@@ -25317,13 +25397,15 @@ function renderCharacterMemories(){
         )
     );
 
+  const memoryPage = paginateList("channelMemoryList",memories,"characterMemories:" + character.id,renderCharacterMemories);
+
   if(!memories.length){
     $("channelMemoryList").innerHTML =
       `<div class="note">目前沒有與此角色直接相關的事件記憶。</div>`;
     return;
   }
 
-  memories.forEach(memory => {
+  memoryPage.items.forEach(memory => {
     $("channelMemoryList").append(memoryCard(memory));
   });
 }
@@ -25829,10 +25911,18 @@ function getSelectedLorebook(){
   );
 }
 
+let lastPagedLorebookId = null;
+
 function renderLorebooks(){
   $("loreBookList").innerHTML = "";
+  if(lastPagedLorebookId !== state.selectedLorebookId){
+    const index = state.lorebooks.findIndex(book => book.id === state.selectedLorebookId);
+    if(index >= 0) listPageState.set("lorebooks",Math.floor(index / listItemsPerPage));
+    lastPagedLorebookId = state.selectedLorebookId;
+  }
+  const bookPage = paginateList("loreBookList",state.lorebooks,"lorebooks",renderLorebooks);
 
-  state.lorebooks.forEach(book => {
+  bookPage.items.forEach(book => {
     const button =
       document.createElement("button");
 
@@ -25877,13 +25967,15 @@ function renderLorebooks(){
 
   $("loreEntryList").innerHTML = "";
 
+  const entryPage = paginateList("loreEntryList",book.entries,"loreEntries:" + book.id,renderLorebooks);
+
   if(!book.entries.length){
     $("loreEntryList").innerHTML =
       `<div class="note">目前沒有條目。</div>`;
     return;
   }
 
-  book.entries.forEach(entry => {
+  entryPage.items.forEach(entry => {
     const card =
       document.createElement("div");
 
