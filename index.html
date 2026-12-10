@@ -3420,8 +3420,33 @@ body:is([data-theme="deep"],[data-theme="vampire"]) .offline-story-overlay{
 
 .mobile-nav{display:none;}
 
+.sidebar,
+.mobile-nav{
+  scrollbar-width:none;
+  -ms-overflow-style:none;
+}
+
+.sidebar::-webkit-scrollbar,
+.mobile-nav::-webkit-scrollbar{
+  display:none;
+  width:0;
+  height:0;
+}
+
+.ledger-pagination{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+  margin-top:12px;
+  font-size:11px;
+}
+
 @media(min-width:721px){
   .wl-layout{
+    max-width:960px;
+    margin-inline:auto;
     height:min(600px,calc(100vh - 160px));
     height:min(600px,calc(100dvh - 160px));
     min-height:300px;
@@ -3614,6 +3639,7 @@ body:is([data-theme="deep"],[data-theme="vampire"]) .offline-story-overlay{
     z-index:180;
     display:flex;
     overflow-x:auto;
+    overflow-y:hidden;
     border:1px solid var(--line);
     border-radius:10px;
     background:var(--panel2);
@@ -5237,6 +5263,12 @@ body[data-theme="halloween"] .live-stage{
             </div>
 
             <div id="transactionList"></div>
+
+            <nav id="ledgerPagination" class="ledger-pagination" aria-label="收支紀錄分頁" hidden>
+              <button id="ledgerPreviousPage" class="secondary" type="button">上一頁</button>
+              <span id="ledgerPageLabel" aria-live="polite"></span>
+              <button id="ledgerNextPage" class="secondary" type="button">下一頁</button>
+            </nav>
 
           </section>
 
@@ -19126,6 +19158,9 @@ async function generateLifeLedgerAi(options={}){
   }
 }
 
+let ledgerTransactionPage = 0;
+const ledgerTransactionsPerPage = 10;
+
 function renderLedger(){
   recordOverdueLedgerBills();
   syncNumbers();
@@ -19243,13 +19278,24 @@ function renderLedger(){
 
   $("transactionList").innerHTML = "";
 
-  if(!state.economy.transactions.length){
+  const transactions = state.economy.transactions;
+  const pageCount = Math.max(1,Math.ceil(transactions.length / ledgerTransactionsPerPage));
+  ledgerTransactionPage = Math.min(Math.max(0,ledgerTransactionPage),pageCount - 1);
+  $("ledgerPagination").hidden = transactions.length <= ledgerTransactionsPerPage;
+  $("ledgerPageLabel").textContent = `第 ${ledgerTransactionPage + 1} / ${pageCount} 頁`;
+  $("ledgerPreviousPage").disabled = ledgerTransactionPage === 0;
+  $("ledgerNextPage").disabled = ledgerTransactionPage >= pageCount - 1;
+
+  if(!transactions.length){
     $("transactionList").innerHTML =
       `<div class="note">目前還沒有收支紀錄。</div>`;
     return;
   }
 
-  state.economy.transactions.forEach(tx => {
+  transactions.slice(
+    ledgerTransactionPage * ledgerTransactionsPerPage,
+    (ledgerTransactionPage + 1) * ledgerTransactionsPerPage
+  ).forEach(tx => {
     const row = document.createElement("div");
     row.className = "transaction-row";
 
@@ -19288,6 +19334,17 @@ function renderLedger(){
     $("transactionList").append(row);
   });
 }
+
+$("ledgerPreviousPage").onclick = () => {
+  ledgerTransactionPage = Math.max(0,ledgerTransactionPage - 1);
+  renderLedger();
+};
+
+$("ledgerNextPage").onclick = () => {
+  const lastPage = Math.max(0,Math.ceil(state.economy.transactions.length / ledgerTransactionsPerPage) - 1);
+  ledgerTransactionPage = Math.min(lastPage,ledgerTransactionPage + 1);
+  renderLedger();
+};
 
 $("refreshLedger").onclick =
   async () => {
