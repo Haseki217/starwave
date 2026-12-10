@@ -3421,6 +3421,41 @@ body:is([data-theme="deep"],[data-theme="vampire"]) .offline-story-overlay{
 .mobile-nav{display:none;}
 
 @media(min-width:721px){
+  .wl-layout{
+    height:min(600px,calc(100vh - 160px));
+    height:min(600px,calc(100dvh - 160px));
+    min-height:300px;
+    grid-template-rows:minmax(0,1fr);
+  }
+
+  .wl-sidebar{
+    display:flex;
+    flex-direction:column;
+    min-height:0;
+  }
+
+  .wl-sidebar-head,
+  .wl-folder-tabs,
+  .wl-head,
+  .wl-input{flex-shrink:0;}
+
+  .wl-list{
+    flex:1;
+    min-height:0;
+    max-height:none;
+    align-content:start;
+  }
+
+  .wl-main{
+    min-height:0;
+    overflow:hidden;
+  }
+
+  .wl-messages{min-height:0;}
+  .wl-messages > *{flex-shrink:0;}
+}
+
+@media(min-width:721px){
   .ledger-wrap{
     grid-template-columns:repeat(2,minmax(0,1fr));
     align-items:start;
