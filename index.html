@@ -2042,8 +2042,6 @@ body:is([data-theme="deep"],[data-theme="vampire"]) :is(#deleteLorebook,#loreEnt
 }
 
 .offline-story-overlay{
-  --live-player-text:color-mix(in srgb,var(--offline-text) 85%,var(--blue));
-  --live-ai-text:var(--offline-text);
   position:relative;
   z-index:4;
   min-height:0;
@@ -8685,32 +8683,9 @@ function applyTheme(theme){
 function applyOfflineStoryTextColors(){
   const story = $("offlineStory");
   if(!story) return;
-  const theme = getComputedStyle(story);
-  const valid = value => /^#[0-9a-f]{6}$/i.test(value || "");
-  const background = theme.getPropertyValue("--offline-story-bg").trim();
-  const text = theme.getPropertyValue("--offline-text").trim();
-  const accent = theme.getPropertyValue("--blue").trim();
-  if(!valid(background) || !valid(text) || !valid(accent)) return;
-  const rgb = color => [1,3,5].map(index => parseInt(color.slice(index,index + 2),16));
-  const luminance = color => rgb(color).reduce((sum,value,index) => {
-    const channel = value / 255;
-    const linear = channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
-    return sum + linear * [.2126,.7152,.0722][index];
-  },0);
-  const contrast = color => {
-    const a = luminance(color), b = luminance(background);
-    return (Math.max(a,b) + .05) / (Math.min(a,b) + .05);
-  };
-  const mixed = "#" + rgb(text).map((value,index) =>
-    Math.round(value * .85 + rgb(accent)[index] * .15).toString(16).padStart(2,"0")
-  ).join("");
-  const playerDefault = contrast(mixed) >= 4.5 ? mixed : text;
-  const colors = state.liveTextColors || {};
-  for(const [kind,fallback,original] of [["player",playerDefault,"#9be1ff"],["ai",text,"#ffffff"]]){
-    const custom = colors[kind];
-    const readable = valid(custom) && custom.toLowerCase() !== original && contrast(custom) >= 4.5;
-    story.style.setProperty("--live-" + kind + "-text",readable ? custom : fallback);
-  }
+  // 線下與直播共用玩家設定；清除舊版的局部自動配色。
+  story.style.removeProperty("--live-player-text");
+  story.style.removeProperty("--live-ai-text");
 }
 
 function applyLiveTextColors(){
