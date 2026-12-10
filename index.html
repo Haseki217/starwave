@@ -7483,6 +7483,7 @@ live:{
     wallet:100000,
     donationIncome:0,
     memberFee:120,
+    memberSettlement:null,
     inventory:{},
     billCycle:"",
     lastLedgerRpActivityAt:0,
@@ -7539,6 +7540,12 @@ function mergeSavedState(target, source){
     typeof source !== "object"
   ){
     return;
+  }
+
+  if(target === state && source.economy){
+    target.economy.memberSettlement = source.economy.memberSettlement
+      ? JSON.parse(JSON.stringify(source.economy.memberSettlement))
+      : null;
   }
 
   Object.keys(source).forEach(key => {
@@ -11040,6 +11047,7 @@ eventSummary：
 }
 
 function captureLiveUndoSnapshot(inputText){
+  settleMonthlyMemberIncome();
   return {
     inputText,
     snapshot:deepClone({
@@ -11094,6 +11102,7 @@ function restoreLiveUndoSnapshot(record){
     return false;
   }
 
+  settleMonthlyMemberIncome();
   state.live.turn =
     snap.live.turn;
 
@@ -11135,7 +11144,7 @@ function restoreLiveUndoSnapshot(record){
 
   const snapshotTransactionIds = new Set((snap.economy.transactions || []).map(tx => tx.id));
   const retainedPlatformTransactions = state.economy.transactions.filter(tx =>
-    (tx.rewardId || tx.billId) && !snapshotTransactionIds.has(tx.id));
+    (tx.rewardId || tx.billId || tx.membershipMonth) && !snapshotTransactionIds.has(tx.id));
   state.economy.wallet =
     snap.economy.wallet + retainedPlatformTransactions.reduce((sum,tx)=>sum+Number(tx.amount || 0),0);
 
@@ -11421,6 +11430,7 @@ ${livePresentationRules()}
         subscriberDelta
       );
 
+    settleMonthlyMemberIncome();
     state.player.members =
       Math.max(
         0,
@@ -18597,6 +18607,61 @@ $("rememberOffline").onclick = () => {
   toast("已加入私人事件記憶");
 };
 
+function settleMonthlyMemberIncome(now=Date.now()){
+  const date = new Date(now);
+  if(!Number.isFinite(date.getTime())) return false;
+  const economy = state.economy;
+  const currentMonth = monthKey(date);
+  const integer = value => Number.isFinite(Number(value)) ? Math.max(0,Math.trunc(Number(value))) : 0;
+  const snapshot = {
+    members:integer(state.player.members),
+    fee:integer(economy.memberFee),
+    enabled:economy.mode !== "off"
+  };
+  let account = economy.memberSettlement;
+  if(!account || account.version !== 1 || !/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(account.month || "")){
+    economy.memberSettlement = {version:1,month:currentMonth,...snapshot};
+    scheduleStarwaveSave();
+    return false;
+  }
+  if(currentMonth < account.month) return false;
+  let month = account.month;
+  let credited = false;
+  economy.transactions ||= [];
+  while(month < currentMonth){
+    const [year,monthNumber] = month.split("-").map(Number);
+    const paidAt = new Date(year,monthNumber,1);
+    const nextMonth = monthKey(paidAt);
+    const members = integer(account.members);
+    const fee = integer(account.fee);
+    const amount = members * fee;
+    const id = "membership:" + month;
+    const alreadyPaid = economy.transactions.some(tx => tx.id === id || tx.membershipMonth === month);
+    if(account.enabled && Number.isSafeInteger(amount) && amount > 0 && !alreadyPaid){
+      economy.transactions.unshift({
+        id,category:"會員收入",item:month + " 付費會員收入",amount,
+        source:members + " 位會員 × " + money(fee),
+        membershipMonth:month,membershipCount:members,membershipFee:fee,
+        iso:paidAt.toISOString(),month:nextMonth,time:paidAt.toLocaleString("zh-TW")
+      });
+      economy.wallet = Number(economy.wallet || 0) + amount;
+      credited = true;
+    }
+    month = nextMonth;
+  }
+  const changed = account.month !== currentMonth || account.members !== snapshot.members ||
+    account.fee !== snapshot.fee || account.enabled !== snapshot.enabled;
+  Object.assign(account,{month:currentMonth,...snapshot});
+  if(changed || credited) scheduleStarwaveSave();
+  return credited;
+}
+
+function monthlyMemberIncome(date=new Date()){
+  const month = monthKey(date);
+  return (state.economy.transactions || []).reduce((sum,tx) =>
+    sum + (tx.membershipMonth && tx.month === month ? Number(tx.amount || 0) : 0),0);
+}
+
 function addTransaction({
   category,
   item,
@@ -18802,7 +18867,10 @@ function settleLedgerClock(now=Date.now()){
   return changed;
 }
 
-function recordOverdueLedgerBills(){ return settleLedgerClock(); }
+function recordOverdueLedgerBills(){
+  const memberIncomeChanged = settleMonthlyMemberIncome();
+  return settleLedgerClock() || memberIncomeChanged;
+}
 
 function ledgerRunning(){
   settleLedgerClock();
@@ -19138,6 +19206,7 @@ ${options.billsOnly ? "- 此次只建立到期帳單，transaction 必須為 nul
 【帳單與訂閱規則】
 
 - 固定帳單由程式另行處理，bills 必須是空陣列。不要把房租、水電瓦斯或固定手機費記成 transaction。
+- 付費會員收入由程式按月結算，不要再生成會員收入 transaction。
 - 訂閱不是待繳帳單，也沒有每月 20 號的固定排程。可依故事或玩家背景隨機生成合理的影音、音樂、遊戲或軟體訂閱費，直接寫入負數 transaction。
 - 可以沒有訂閱，不要每次都生成。參考近期收支，不要重複收取同一服務同一期的訂閱費。
 - 手機小額付費只有故事明確發生時才另外記錄。
@@ -28198,9 +28267,11 @@ if(preset === "liveonly"){
 }
 
 $("economyMode").onchange = () => {
+  settleMonthlyMemberIncome();
   settleLedgerClock();
   const oldMode = state.economy.mode;
   state.economy.mode = $("economyMode").value;
+  settleMonthlyMemberIncome();
   if(state.economy.mode !== "full") pauseLedgerClock(Date.now(),"mode");
   else if(oldMode !== "full") resumeLedgerClock();
   $("ledgerNoticeOverlay").hidden = true;
@@ -28423,6 +28494,10 @@ async event => {
       }
     });
 
+    if(imported.economy){
+      state.economy.memberSettlement = imported.economy.memberSettlement || null;
+    }
+
     const arrayKeys = [
       "characters",
       "archivedCharacters",
@@ -28575,6 +28650,7 @@ $("clearCache").onclick = () => {
 };
 
 function syncNumbers(){
+  settleMonthlyMemberIncome();
   $("viewerNumber").textContent =
     fmt(state.player.viewers);
 
@@ -28611,10 +28687,7 @@ function syncNumbers(){
     money(state.economy.donationIncome);
 
   $("memberIncome").textContent =
-    money(
-      state.player.members *
-      state.economy.memberFee
-    );
+    money(monthlyMemberIncome());
 }
 
 function doSearch(){
