@@ -22331,9 +22331,9 @@ $$("[data-channel-tab]").forEach(button => {
 const listPageState = new Map();
 const listItemsPerPage = 10;
 
-function paginateList(listId,items,key,rerender){
+function paginateList(listId,items,key,rerender,pageSize=listItemsPerPage){
   const list = $(listId);
-  const pages = Math.max(1,Math.ceil(items.length / listItemsPerPage));
+  const pages = Math.max(1,Math.ceil(items.length / pageSize));
   const page = Math.min(Math.max(0,listPageState.get(key) || 0),pages - 1);
   listPageState.set(key,page);
   let nav = $(listId + "Pagination");
@@ -22344,7 +22344,7 @@ function paginateList(listId,items,key,rerender){
     nav.setAttribute("aria-label","列表分頁");
     list.after(nav);
   }
-  nav.hidden = items.length <= listItemsPerPage;
+  nav.hidden = items.length <= pageSize;
   const previous = document.createElement("button");
   previous.type = "button";
   previous.className = "secondary";
@@ -22366,8 +22366,8 @@ function paginateList(listId,items,key,rerender){
   previous.onclick = () => turnPage(-1);
   next.onclick = () => turnPage(1);
   nav.replaceChildren(previous,label,next);
-  const start = page * listItemsPerPage;
-  return {items:items.slice(start,start + listItemsPerPage),start};
+  const start = page * pageSize;
+  return {items:items.slice(start,start + pageSize),start};
 }
 
 function showForumReplyPage(post,replyId){
@@ -23806,6 +23806,7 @@ function makeSnsAvatar(authorId,fallback){
 
 function renderSns(){
   $("snsFeed").innerHTML = "";
+  const postPage = paginateList("snsFeed",state.snsPosts,"sns",renderSns,5);
 
   if(!state.snsPosts.length){
     $("snsFeed").innerHTML = `
@@ -23816,7 +23817,7 @@ function renderSns(){
     return;
   }
 
-  state.snsPosts.forEach(post => {
+  postPage.items.forEach(post => {
     post.likes =
       Number(post.likes || 0);
 
@@ -24337,6 +24338,7 @@ $("sendSns").onclick = () => {
 
   $("snsInput").value = "";
 
+  listPageState.set("sns",0);
   renderSns();
   countRpTurn(`SNS 發文：${text}`);
   void respondToPublicInteraction("sns",state.snsPosts[0],text);
